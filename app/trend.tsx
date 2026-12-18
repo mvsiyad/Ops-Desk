@@ -7,9 +7,9 @@ import { compact, dayLabel, number, rate, spend } from './format';
 
 const DAY = 86_400_000;
 const metrics = {
-  errorRate: { label: 'Error rate', name: 'Error rate', format: rate, tick: rate },
-  requests: { label: 'Requests', name: 'Requests', format: number.format, tick: compact.format },
-  cost: { label: 'Spend', name: 'Recorded spend', format: spend, tick: (value: number) => `$${compact.format(value)}` },
+  errorRate: { label: 'Error rate', name: 'Error rate', format: rate, tick: rate, tone: 'errors' },
+  requests: { label: 'Requests', name: 'Requests', format: number.format, tick: compact.format, tone: 'traffic' },
+  cost: { label: 'Spend', name: 'Recorded spend', format: spend, tick: (value: number) => `$${compact.format(value)}`, tone: 'spend' },
 };
 type Metric = keyof typeof metrics;
 type Daily = DashboardData['daily'];
@@ -42,20 +42,25 @@ function paint(canvas: HTMLCanvasElement, daily: Daily, filters: Filters, metric
   const magnitude = 10 ** Math.floor(Math.log10(rawStep));
   const step = ([1, 2, 2.5, 5, 10].find(value => value * magnitude >= rawStep) ?? 10) * magnitude;
   const y = (value: number) => bottom - (bottom - top) * value / (4 * step);
+  const series = metrics[metric];
+  const palette = getComputedStyle(canvas);
+  const color = palette.getPropertyValue('--metric-color').trim();
 
   context.font = '11px system-ui';
   context.textAlign = 'right';
   context.textBaseline = 'middle';
   for (let tick = 0; tick <= 4; tick++) {
     const value = tick * step;
-    context.strokeStyle = '#e7ede6';
+    context.strokeStyle = '#333132';
+    context.setLineDash(tick ? [3, 4] : []);
     context.beginPath();
     context.moveTo(left, y(value));
     context.lineTo(right, y(value));
     context.stroke();
-    context.fillStyle = '#53665e';
-    context.fillText(metrics[metric].tick(value), left - 8, y(value));
+    context.fillStyle = '#a39d96';
+    context.fillText(series.tick(value), left - 8, y(value));
   }
+  context.setLineDash([]);
 
   const dayCount = (end - start) / DAY;
   const intervals = Math.min(width < 480 ? 3 : 5, dayCount);
@@ -75,8 +80,8 @@ function paint(canvas: HTMLCanvasElement, daily: Daily, filters: Filters, metric
     segments[segments.length - 1].push(point);
   }
   const fill = context.createLinearGradient(0, top, 0, bottom);
-  fill.addColorStop(0, '#c1deca');
-  fill.addColorStop(1, '#edf6ef');
+  fill.addColorStop(0, palette.getPropertyValue('--metric-glow').trim());
+  fill.addColorStop(1, '#14141400');
   for (const segment of segments) {
     const first = segment[0];
     const last = segment[segment.length - 1];
@@ -90,14 +95,15 @@ function paint(canvas: HTMLCanvasElement, daily: Daily, filters: Filters, metric
     if (segment.length === 1) {
       context.beginPath();
       context.arc(first.x, first.y, 4, 0, 2 * Math.PI);
-      context.fillStyle = '#23805a';
+      context.fillStyle = color;
       context.fill();
     } else {
       context.beginPath();
       context.moveTo(first.x, first.y);
       for (const point of segment.slice(1)) context.lineTo(point.x, point.y);
-      context.strokeStyle = '#23805a';
+      context.strokeStyle = color;
       context.lineWidth = 2.5;
+      context.lineCap = 'round';
       context.lineJoin = 'round';
       context.stroke();
     }
@@ -125,7 +131,7 @@ export default function Trend({ daily, filters }: { daily: Daily; filters: Filte
   }, [daily, filters, metric]);
 
   return (
-    <section className="panel chart-panel" aria-labelledby="trend-title">
+    <section className={`panel chart-panel metric-${metrics[metric].tone}`} aria-labelledby="trend-title">
       <div className="panel-heading">
         <div><h2 id="trend-title">Daily trends</h2><p>{dayLabel(filters.from)} – {dayLabel(filters.to)} · {filters.service || 'All services'}</p></div>
         <div className="chart-tabs" role="group" aria-label="Chart metric">
@@ -134,7 +140,8 @@ export default function Trend({ daily, filters }: { daily: Daily; filters: Filte
         </div>
       </div>
       <div className="chart">
-        <canvas ref={canvasRef} role="img" aria-label={`${metrics[metric].name} by date. Daily values are available in the table below.`}
+        <canvas key={`${metric}:${filters.service}:${filters.from}:${filters.to}`} ref={canvasRef} role="img"
+          aria-label={`${metrics[metric].name} by date. Daily values are available in the table below.`}
           onPointerMove={event => {
             const x = event.clientX - event.currentTarget.getBoundingClientRect().left;
             const closest = points.current.reduce<Point | undefined>((best, item) =>
@@ -142,6 +149,7 @@ export default function Trend({ daily, filters }: { daily: Daily; filters: Filte
             setPoint(closest);
           }} onPointerLeave={() => setPoint(undefined)} />
         {point && <>
+          <span className="chart-guide" style={{ left: point.x }} aria-hidden="true" />
           <span className="chart-point" style={{ left: point.x, top: point.y }} aria-hidden="true" />
           <div className="chart-tooltip" aria-hidden="true"
             style={{ left: `clamp(65px, ${point.x}px, calc(100% - 65px))`, top: Math.max(0, point.y - 34) }}>

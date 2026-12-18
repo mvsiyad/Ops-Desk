@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "tsx --test usage.test.ts"
+    "test": "vitest run"
   },
   "engines": { "node": ">=20.9.0" },
   "dependencies": {
@@ -20,7 +20,10 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "tailwindcss": "^4.1.0",
-    "tsx": "^4.20.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "vitest": { "vite": "^6.4.6" }
   }
 }

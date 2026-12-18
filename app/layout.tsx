@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: 'Monitor traffic, reliability, and spend across your services.',
 };
 
-export const viewport: Viewport = { themeColor: '#f6f7f3' };
+export const viewport: Viewport = { themeColor: '#080809' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return <html lang="en"><body>{children}</body></html>;

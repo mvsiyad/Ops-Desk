@@ -1,10 +1,24 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import type { DashboardData } from '../lib/dataset';
 import type { Filters } from '../lib/usage';
 import { count, dayLabel, number, rate, spend } from './format';
 import Trend from './trend';
+
+function MetricBars({ values }: { values: (number | null)[] }) {
+  const peak = Math.max(0, ...values.map(value => value ?? 0));
+  return (
+    <div className="metric-bars" aria-hidden="true">
+      {values.map((value, index) => (
+        <i key={index} style={{
+          '--bar-height': peak && value ? `${(value / peak) * 100}%` : '0%',
+          '--bar-delay': `${index * 12}ms`,
+        } as CSSProperties} />
+      ))}
+    </div>
+  );
+}
 
 export default function Dashboard({ initial }: { initial: DashboardData }) {
   const [dashboard, setDashboard] = useState(initial);
@@ -15,6 +29,7 @@ export default function Dashboard({ initial }: { initial: DashboardData }) {
   const currentRequest = useRef<AbortController | null>(null);
   const serviceSelect = useRef<HTMLSelectElement>(null);
   const { meta, filters, summary, daily, services, attention, rows } = dashboard;
+  const rangeKey = `${filters.service}:${filters.from}:${filters.to}`;
   const alert = attention.alerts[0];
   const term = query.trim().toLowerCase();
   const matching = services.filter(service =>
@@ -84,12 +99,16 @@ export default function Dashboard({ initial }: { initial: DashboardData }) {
             </a>
           ))}
         </nav>
-        <div className="snapshot"><span>DATASET SNAPSHOT</span><strong>{dayLabel(meta.from)}–{dayLabel(meta.to)}, {meta.to.slice(0, 4)}</strong></div>
+        <div className="snapshot"><span>Dataset snapshot</span><strong>{dayLabel(meta.from)}–{dayLabel(meta.to)}, {meta.to.slice(0, 4)}</strong></div>
       </aside>
       <main id="overview">
         <header className="page-heading">
-          <div><h1>Service overview</h1><p>Monitor traffic, reliability, and spend across your services.</p></div>
-          <div className="snapshot-badge"><i /> Historical data</div>
+          <div className="hero-art" aria-hidden="true"><i /><i /><i /></div>
+          <div className="hero-copy">
+            <div className="snapshot-badge"><i /> Historical data</div>
+            <h1>Service overview<span>.</span></h1>
+            <p>Monitor traffic, reliability, and spend across your services.</p>
+          </div>
         </header>
 
         <form className="filters" onSubmit={submit}>
@@ -104,7 +123,7 @@ export default function Dashboard({ initial }: { initial: DashboardData }) {
             <label>To<input id="to" name="to" type="date" required value={draft.to}
               onChange={event => setDraft({ ...draft, to: event.target.value })} /></label>
           </div>
-          <button type="submit" className="apply">Apply filters</button>
+          <button type="submit" className="apply">Apply filters <span aria-hidden="true">→</span></button>
           <button type="button" className="plain" id="reset" onClick={() => {
             setDraft(initial.filters);
             setQuery('');
@@ -115,40 +134,51 @@ export default function Dashboard({ initial }: { initial: DashboardData }) {
 
         <div id="results" aria-busy={Boolean(status && !status.error)}>
           <section className="metrics" aria-label="Key metrics">
-            <article>
-              <div className="metric-name"><span className="metric-icon mint" aria-hidden="true">↗</span> Total requests</div>
-              <strong id="requests">{rows.length ? number.format(summary.requests) : '—'}</strong>
+            <article className="metric-traffic">
+              <div className="metric-name"><span className="metric-icon" aria-hidden="true">↗</span> Total requests</div>
+              <strong id="requests"><span key={rangeKey}>{rows.length ? number.format(summary.requests) : '—'}</span></strong>
               <p>{count(services.length, 'service')} · {count(daily.length, 'day')} with data</p>
+              <MetricBars key={rangeKey} values={daily.map(row => row.requests)} />
             </article>
-            <article>
-              <div className="metric-name"><span className="metric-icon amber" aria-hidden="true">!</span> Error rate</div>
-              <strong id="error-rate">{rate(summary.errorRate)}</strong>
+            <article className="metric-errors">
+              <div className="metric-name"><span className="metric-icon" aria-hidden="true">!</span> Error rate</div>
+              <strong id="error-rate"><span key={rangeKey}>{rate(summary.errorRate)}</span></strong>
               <p>{rows.length ? `${count(summary.errors, 'failed request')} in range` : 'No requests in range'}</p>
+              <MetricBars key={rangeKey} values={daily.map(row => row.errorRate)} />
             </article>
-            <article>
-              <div className="metric-name"><span className="metric-icon blue" aria-hidden="true">$</span> Recorded spend</div>
-              <strong id="cost">{spend(summary.cost)}</strong>
+            <article className="metric-spend">
+              <div className="metric-name"><span className="metric-icon" aria-hidden="true">$</span> Recorded spend</div>
+              <strong id="cost"><span key={rangeKey}>{spend(summary.cost)}</span></strong>
               <p>{summary.missingCosts ? `USD · ${count(summary.missingCosts, 'cost entry', 'cost entries')} excluded` : 'USD in selected range'}</p>
+              <MetricBars key={rangeKey} values={daily.map(row => row.cost)} />
             </article>
           </section>
 
-          <section className={`attention ${alert ? '' : 'neutral'}`} aria-labelledby="attention-title">
-            <span className="attention-icon" aria-hidden="true">↗</span>
-            <div>
-              <h2 id="attention-title">{alert ? 'Needs attention' : 'Reliability check'}</h2>
-              <p id="attention-copy">{alert ? <>
-                {alert.service} rose from {rate(alert.previousRate)} to {rate(alert.latestRate)} in the latest week
-                {' '}(+{(alert.change * 100).toFixed(2)} pp).
-                {attention.alerts.length > 1 && ` Additional services flagged: ${attention.alerts.slice(1).map(item => item.service).join(', ')}.`}
-              </> : attention.comparable
-                ? 'No comparable service rose by 0.25 percentage points or more week over week.'
-                : 'Select a range ending with two complete weeks of service data to check for rising errors.'}</p>
-            </div>
-            {alert && !filters.service && <button type="button" className="attention-button" id="inspect"
-              onClick={() => applyService(alert.service)}>Inspect {alert.service}</button>}
-          </section>
+          <div className="analysis-grid">
+            <section className={`attention ${alert ? '' : 'neutral'}`} aria-labelledby="attention-title">
+              <div className="attention-heading">
+                <span className="attention-icon" aria-hidden="true">{alert ? '↗' : '✓'}</span>
+                <h2 id="attention-title">{alert ? 'Needs attention' : 'Reliability check'}</h2>
+              </div>
+              <div className="attention-content">
+                {alert && <strong className="attention-service">{alert.service}</strong>}
+                <p id="attention-copy">{alert ? <>
+                  Error rate rose by <strong>{(alert.change * 100).toFixed(2)} percentage points</strong> in the latest week.
+                  {attention.alerts.length > 1 && ` Additional services flagged: ${attention.alerts.slice(1).map(item => item.service).join(', ')}.`}
+                </> : attention.comparable
+                  ? 'No comparable service rose by 0.25 percentage points or more week over week.'
+                  : 'Select a range ending with two complete weeks of service data to check for rising errors.'}</p>
+              </div>
+              {alert && <dl className="attention-compare" key={rangeKey}>
+                <div><dt>Previous week</dt><dd>{rate(alert.previousRate)}</dd></div>
+                <div><dt>Latest week</dt><dd>{rate(alert.latestRate)}</dd></div>
+              </dl>}
+              {alert && !filters.service && <button type="button" className="attention-button" id="inspect"
+                onClick={() => applyService(alert.service)}>Inspect {alert.service} <span aria-hidden="true">↗</span></button>}
+            </section>
 
-          <Trend daily={daily} filters={filters} />
+            <Trend daily={daily} filters={filters} />
+          </div>
 
           <section className="panel" id="services" aria-labelledby="services-title">
             <div className="panel-heading">
@@ -176,10 +206,12 @@ export default function Dashboard({ initial }: { initial: DashboardData }) {
 
           <section className="panel quality" id="data" aria-labelledby="data-title">
             <h2 id="data-title">Data quality</h2>
-            <p>Source file · {count(meta.quality.duplicates, 'duplicate')} removed · {count(meta.quality.normalizedServices, 'service name')} normalized
-              {' · '}{count(meta.quality.missingLatency, 'missing latency value')} · {count(meta.quality.excludedCosts, 'invalid or missing cost')} excluded
-              {meta.quality.invalidRows > 0 && ` · ${count(meta.quality.invalidRows, 'invalid row')} skipped`}</p>
-            <p>Blank latency values stay unknown. Spend excludes invalid or missing costs, while those rows still count toward traffic and reliability.</p>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+              {meta.dataNotes.filter(note => note.count > 0).map(note => <li key={note.code}>
+                {note.label} ({note.count})
+                {note.detail && <p>{note.detail}</p>}
+              </li>)}
+            </ul>
           </section>
         </div>
       </main>

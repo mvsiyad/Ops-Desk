@@ -1,56 +1,8 @@
+import type { UsageRow } from './clean';
+
 const DAY = 86_400_000;
-
-export type UsageRow = {
-  date: string;
-  service: string;
-  region: string;
-  requests: number;
-  errors: number;
-  p95_ms: number | null;
-  cost_usd: number | null;
-};
-
 export type Filters = { service: string; from: string; to: string };
 type Alert = { service: string; previousRate: number; latestRate: number; change: number };
-
-export function isDate(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(value);
-  return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
-}
-
-export function cleanUsage(input: UsageRow[]) {
-  const rows: UsageRow[] = [];
-  const seen = new Set<string>();
-  const quality = { duplicates: 0, normalizedServices: 0, missingLatency: 0, excludedCosts: 0, invalidRows: 0 };
-
-  for (const row of input) {
-    if (!row || !isDate(row.date) || typeof row.service !== 'string' || !row.service.trim() ||
-        typeof row.region !== 'string' || !row.region.trim() ||
-        !Number.isSafeInteger(row.requests) || row.requests < 0 ||
-        !Number.isSafeInteger(row.errors) || row.errors < 0 || row.errors > row.requests) {
-      quality.invalidRows++;
-      continue;
-    }
-    const { date, region, requests, errors, p95_ms, cost_usd } = row;
-    const service = row.service.trim().toLowerCase();
-    const signature = JSON.stringify([date, service, region, requests, errors, p95_ms, cost_usd]);
-    if (seen.has(signature)) {
-      quality.duplicates++;
-      continue;
-    }
-    seen.add(signature);
-
-    const latency = p95_ms !== null && Number.isFinite(p95_ms) && p95_ms >= 0 ? p95_ms : null;
-    const cost = cost_usd !== null && Number.isFinite(cost_usd) && cost_usd >= 0 ? cost_usd : null;
-    if (service !== row.service) quality.normalizedServices++;
-    if (latency === null) quality.missingLatency++;
-    if (cost === null) quality.excludedCosts++;
-    rows.push({ date, service, region, requests, errors, p95_ms: latency, cost_usd: cost });
-  }
-  rows.sort((a, b) => a.date.localeCompare(b.date) || a.service.localeCompare(b.service));
-  return { rows, quality };
-}
 
 function summarize(rows: UsageRow[]) {
   let requests = 0;

@@ -11,7 +11,7 @@ npm i
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Run `npm test` for the data-handling tests or `npm run build` to verify a production build.
+Open [http://localhost:3000](http://localhost:3000). Run `npm test` for the Vitest data-handling tests or `npm run build` to verify a production build.
 
 ## What the dashboard shows
 
@@ -22,20 +22,21 @@ Open [http://localhost:3000](http://localhost:3000). Run `npm test` for the data
 
 ## Data handling
 
-The supplied JSON is preserved in `service-usage.json`. The server cleans it in memory at startup.
+The supplied JSON is preserved in `service-usage.json`. The app cleans it in memory before computing metrics. The Vitest suites sit alongside the cleanup and aggregation code in `lib/`.
 
 | Input issue | Handling |
 | --- | --- |
-| One repeated payments row | Deduplicate rows with identical fields after normalizing service names. |
+| One repeated payments row | Deduplicate rows with identical source fields before normalizing service names. |
 | One `Payments-API` casing variant | Trim and lowercase service names before grouping or filtering. |
 | Two missing p95 latency values | Keep them as `null` in the API. The dashboard focuses on traffic, reliability, and spend. |
 | One negative search cost | Treat cost as unknown because the source does not identify it as a credit. Keep the row’s requests and errors, and show the excluded cost count alongside spend. |
+| One suspected service mislabel on October 19 | Flag the higher-traffic `Payments-API` row because there is already a payments row and no `web-gateway` row that day. Retain the normalized `payments-api` label pending confirmation. |
 
 The source contains 241 rows and the cleaned dataset contains 240. Dates are treated as UTC calendar days. Missing observations are left as gaps.
 
 ## API
 
-`GET /api/usage` returns the available dates and services, cleanup counts, filtered usage rows, daily and per-service totals, and the reliability check. Pass any combination of `service`, `from`, and `to`. Invalid filters return HTTP 400.
+`GET /api/usage` returns the available dates and services, filtered usage rows, daily and per-service totals, and the reliability check. The `meta.dataNotes` array reports counts for the full source file. Pass any combination of `service`, `from`, and `to`. Invalid filters return HTTP 400.
 
 ```text
 /api/usage?service=search&from=2026-10-17&to=2026-10-30

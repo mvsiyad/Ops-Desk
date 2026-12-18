@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { getUsage, meta } from '../../../lib/dataset';
-import { isDate } from '../../../lib/usage';
+import { isDate } from '../../../lib/clean';
 
 export function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;

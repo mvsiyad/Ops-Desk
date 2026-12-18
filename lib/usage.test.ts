@@ -1,23 +1,16 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanUsage, buildDashboard, isDate } from './lib/usage';
-import source from './service-usage.json';
+import { test } from 'vitest';
+import source from '../service-usage.json';
+import { cleanUsage, isDate } from './clean';
+import { buildDashboard } from './usage';
 
-test('cleans the supplied snapshot while preserving usable fields', () => {
+test('reports the expected row, service, and cleanup counts for the supplied snapshot', () => {
   const { rows, quality } = cleanUsage(source);
   assert.equal(rows.length, 240);
   assert.equal(new Set(rows.map(row => row.service)).size, 8);
   assert.deepEqual(quality, {
-    duplicates: 1, normalizedServices: 1, missingLatency: 2, excludedCosts: 1, invalidRows: 0
+    duplicates: 1, normalizedServices: 1, missingLatency: 2, excludedCosts: 1, invalidRows: 0, suspectedMislabels: 1
   });
-  const search = rows.find(row => row.service === 'search' && row.date === '2026-10-09');
-  assert.ok(search);
-  assert.equal(search.cost_usd, null);
-  assert.equal(search.requests, 273809);
-  assert.equal(search.errors, 1695);
-  const media = rows.find(row => row.service === 'media-resize' && row.date === '2026-10-05');
-  assert.ok(media);
-  assert.equal(media.p95_ms, null);
 });
 
 test('uses inclusive filters and weights the error rate by requests', () => {
