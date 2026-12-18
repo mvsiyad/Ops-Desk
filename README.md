@@ -4,7 +4,7 @@ Ops Desk is a morning review dashboard for 30 days of usage across eight service
 
 ## Run locally
 
-Use Node.js 20.9 or later and run these commands from the repository root.
+Use Node.js 22 and run these commands from the repository root.
 
 ```sh
 npm i
@@ -12,6 +12,8 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000). Run `npm test` for the Vitest data-handling tests or `npm run build` to verify a production build.
+
+Vercel uses the Node.js major version pinned in `package.json` and installs from the lockfile. Its install and build commands unset the `cache-dir` environment setting, which npm does not support.
 
 ## What the dashboard shows
 

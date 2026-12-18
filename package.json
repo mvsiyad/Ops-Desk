@@ -8,7 +8,9 @@
     "start": "next start",
     "test": "vitest run"
   },
-  "engines": { "node": ">=20.9.0" },
+  "engines": {
+    "node": "22.x"
+  },
   "dependencies": {
     "next": "^16.2.0",
     "react": "^19.2.0",
@@ -24,6 +26,11 @@
     "vitest": "^4.1.12"
   },
   "overrides": {
-    "vitest": { "vite": "^6.4.6" }
+    "vitest": {
+      "vite": "^6.4.6"
+    }
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true
   }
 }
