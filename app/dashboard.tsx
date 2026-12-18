@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import type { DashboardData } from '../lib/dataset';
 import type { Filters } from '../lib/usage';
-import { count, dayLabel, number, rate, spend } from './format';
+import { count, dayLabel, latency, number, rate, spend } from './format';
 import Trend from './trend';
 
 function MetricBars({ values }: { values: (number | null)[] }) {
@@ -142,7 +142,7 @@ export default function Dashboard({ initial }: { initial: DashboardData }) {
             </article>
             <article className="metric-errors">
               <div className="metric-name"><span className="metric-icon" aria-hidden="true">!</span> Error rate</div>
-              <strong id="error-rate"><span key={rangeKey}>{rate(summary.errorRate)}</span></strong>
+              <strong id="error-rate"><span key={rangeKey}>{rate(summary.errorRate, 3)}</span></strong>
               <p>{rows.length ? `${count(summary.errors, 'failed request')} in range` : 'No requests in range'}</p>
               <MetricBars key={rangeKey} values={daily.map(row => row.errorRate)} />
             </article>
@@ -163,15 +163,16 @@ export default function Dashboard({ initial }: { initial: DashboardData }) {
               <div className="attention-content">
                 {alert && <strong className="attention-service">{alert.service}</strong>}
                 <p id="attention-copy">{alert ? <>
-                  Error rate rose by <strong>{(alert.change * 100).toFixed(2)} percentage points</strong> in the latest week.
+                  Error rate rose by <strong>{(alert.change * 100).toFixed(2)} percentage points</strong>.
                   {attention.alerts.length > 1 && ` Additional services flagged: ${attention.alerts.slice(1).map(item => item.service).join(', ')}.`}
                 </> : attention.comparable
-                  ? 'No comparable service rose by 0.25 percentage points or more week over week.'
-                  : 'Select a range ending with two complete weeks of service data to check for rising errors.'}</p>
+                  ? 'No comparable service rose by 0.25 percentage points or more in the last two weeks of the snapshot.'
+                  : 'The snapshot needs two complete weeks of service data to compare error rates.'}</p>
               </div>
-              {alert && <dl className="attention-compare" key={rangeKey}>
-                <div><dt>Previous week</dt><dd>{rate(alert.previousRate)}</dd></div>
-                <div><dt>Latest week</dt><dd>{rate(alert.latestRate)}</dd></div>
+              {alert && attention.previousWeekEnd && attention.latestWeekEnd && <dl className="attention-compare" key={alert.service}>
+                <div><dt>Weeks ending</dt><dd>{dayLabel(attention.previousWeekEnd)} → {dayLabel(attention.latestWeekEnd)}</dd></div>
+                <div><dt>Error rate</dt><dd>{rate(alert.previousRate)} → <strong>{rate(alert.latestRate)}</strong></dd></div>
+                <div><dt>Avg p95</dt><dd>{latency(alert.previousAvgP95Ms)} → <strong>{latency(alert.latestAvgP95Ms)}</strong></dd></div>
               </dl>}
               {alert && !filters.service && <button type="button" className="attention-button" id="inspect"
                 onClick={() => applyService(alert.service)}>Inspect {alert.service} <span aria-hidden="true">↗</span></button>}
@@ -189,15 +190,15 @@ export default function Dashboard({ initial }: { initial: DashboardData }) {
               </label>
             </div>
             <div className="table-scroll"><table>
-              <thead><tr><th scope="col">Service</th><th scope="col">Region</th><th scope="col">Requests</th><th scope="col">Error rate</th><th scope="col">Recorded spend</th></tr></thead>
+              <thead><tr><th scope="col">Service</th><th scope="col">Region</th><th scope="col">Requests</th><th scope="col">Error rate</th><th scope="col">Avg p95</th><th scope="col">Recorded spend</th></tr></thead>
               <tbody id="service-rows">
                 {matching.map(service => <tr key={service.name}>
                   <td>{filters.service === service.name ? service.name : <button type="button" className="service-name"
                     onClick={() => applyService(service.name)}>{service.name}</button>}</td>
                   <td>{service.regions.join(', ')}</td><td>{number.format(service.requests)}</td>
-                  <td>{rate(service.errorRate)}</td><td>{spend(service.cost)}</td>
+                  <td>{rate(service.errorRate)}</td><td>{latency(service.avgP95Ms)}</td><td>{spend(service.cost)}</td>
                 </tr>)}
-                {!matching.length && <tr><td className="empty-row" colSpan={5}>
+                {!matching.length && <tr><td className="empty-row" colSpan={6}>
                   {term && services.length ? 'No services match your search.' : 'No services in this date range.'}
                 </td></tr>}
               </tbody>

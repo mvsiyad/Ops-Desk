@@ -2,16 +2,29 @@ import type { UsageRow } from './clean';
 
 const DAY = 86_400_000;
 export type Filters = { service: string; from: string; to: string };
-type Alert = { service: string; previousRate: number; latestRate: number; change: number };
+type Alert = {
+  service: string;
+  previousRate: number;
+  latestRate: number;
+  previousAvgP95Ms: number | null;
+  latestAvgP95Ms: number | null;
+  change: number;
+};
 
 function summarize(rows: UsageRow[]) {
   let requests = 0;
   let errors = 0;
   let cents = 0;
   let costRows = 0;
+  let p95Total = 0;
+  let p95Count = 0;
   for (const row of rows) {
     requests += row.requests;
     errors += row.errors;
+    if (row.p95_ms !== null) {
+      p95Total += row.p95_ms;
+      p95Count++;
+    }
     if (row.cost_usd !== null) {
       cents += Math.round(row.cost_usd * 100);
       costRows++;
@@ -19,6 +32,7 @@ function summarize(rows: UsageRow[]) {
   }
   return {
     requests, errors, errorRate: requests ? errors / requests : null,
+    avgP95Ms: p95Count ? p95Total / p95Count : null,
     cost: costRows ? cents / 100 : null, missingCosts: rows.length - costRows
   };
 }
@@ -34,25 +48,33 @@ function groupBy(rows: UsageRow[], key: 'date' | 'service') {
   return groups;
 }
 
-function findRisingErrors(groups: Map<string, UsageRow[]>, from: string, to: string) {
-  const end = Date.parse(to);
-  const start = end - 13 * DAY;
-  if (start < Date.parse(from)) return { comparable: 0, alerts: [] };
-  const boundary = end - 6 * DAY;
+function findRisingErrors(rows: UsageRow[], selectedService: string) {
+  // The cleaned snapshot is date-sorted. Anchor both weeks before filtering.
+  const latestWeekEnd = rows.at(-1)?.date;
+  if (!latestWeekEnd) return { comparable: 0, alerts: [] };
+  const end = Date.parse(latestWeekEnd);
+  const daysBeforeEnd = (days: number) => new Date(end - days * DAY).toISOString().slice(0, 10);
+  const previousWeekEnd = daysBeforeEnd(7);
+  const start = daysBeforeEnd(13);
+  const comparisonRows = rows.filter(row =>
+    row.date >= start && (!selectedService || row.service === selectedService)
+  );
   let comparable = 0;
   const alerts: Alert[] = [];
-  for (const [service, rows] of groups) {
-    const previous = rows.filter(row => Date.parse(row.date) >= start && Date.parse(row.date) < boundary);
-    const latest = rows.filter(row => Date.parse(row.date) >= boundary && Date.parse(row.date) <= end);
+  for (const [service, entries] of groupBy(comparisonRows, 'service')) {
+    const previous = entries.filter(row => row.date <= previousWeekEnd);
+    const latest = entries.filter(row => row.date > previousWeekEnd);
     if ([previous, latest].some(week => new Set(week.map(row => row.date)).size < 7)) continue;
-    const previousRate = summarize(previous).errorRate;
-    const latestRate = summarize(latest).errorRate;
+    const { errorRate: previousRate, avgP95Ms: previousAvgP95Ms } = summarize(previous);
+    const { errorRate: latestRate, avgP95Ms: latestAvgP95Ms } = summarize(latest);
     if (previousRate === null || latestRate === null) continue;
     comparable++;
     const change = latestRate - previousRate;
-    if (change >= 0.0025) alerts.push({ service, previousRate, latestRate, change });
+    if (change >= 0.0025) {
+      alerts.push({ service, previousRate, latestRate, previousAvgP95Ms, latestAvgP95Ms, change });
+    }
   }
-  return { comparable, alerts: alerts.sort((a, b) => b.change - a.change) };
+  return { comparable, previousWeekEnd, latestWeekEnd, alerts: alerts.sort((a, b) => b.change - a.change) };
 }
 
 export function buildDashboard(rows: UsageRow[], { service, from, to }: Filters) {
@@ -68,7 +90,7 @@ export function buildDashboard(rows: UsageRow[], { service, from, to }: Filters)
     summary: summarize(selected),
     daily: [...groupBy(selected, 'date')].map(([date, entries]) => ({ date, ...summarize(entries) })),
     services,
-    attention: findRisingErrors(groups, from, to),
+    attention: findRisingErrors(rows, service),
     rows: selected
   };
 }

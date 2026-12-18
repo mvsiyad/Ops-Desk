@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import source from '../service-usage.json';
+import source from '../data/service-usage.json';
 import { cleanUsage, type UsageRow } from './clean';
 import { buildDashboard } from './usage';
 

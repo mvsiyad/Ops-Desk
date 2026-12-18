@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DashboardData } from '../lib/dataset';
 import type { Filters } from '../lib/usage';
-import { compact, dayLabel, number, rate, spend } from './format';
+import { compact, dayLabel, latency, number, rate, spend } from './format';
 
 const DAY = 86_400_000;
 const metrics = {
   errorRate: { label: 'Error rate', name: 'Error rate', format: rate, tick: rate, tone: 'errors' },
   requests: { label: 'Requests', name: 'Requests', format: number.format, tick: compact.format, tone: 'traffic' },
+  avgP95Ms: { label: 'Latency', name: 'Average p95 latency', format: latency, tick: latency, tone: 'latency' },
   cost: { label: 'Spend', name: 'Recorded spend', format: spend, tick: (value: number) => `$${compact.format(value)}`, tone: 'spend' },
 };
 type Metric = keyof typeof metrics;
@@ -30,7 +31,7 @@ function paint(canvas: HTMLCanvasElement, daily: Daily, filters: Filters, metric
   });
   if (!observations.length) return [];
 
-  const left = 52;
+  const left = metric === 'avgP95Ms' ? 64 : 52;
   const right = width - 15;
   const top = 13;
   const bottom = height - 29;
@@ -133,7 +134,10 @@ export default function Trend({ daily, filters }: { daily: Daily; filters: Filte
   return (
     <section className={`panel chart-panel metric-${metrics[metric].tone}`} aria-labelledby="trend-title">
       <div className="panel-heading">
-        <div><h2 id="trend-title">Daily trends</h2><p>{dayLabel(filters.from)} – {dayLabel(filters.to)} · {filters.service || 'All services'}</p></div>
+        <div>
+          <h2 id="trend-title">{metric === 'avgP95Ms' ? 'Daily avg p95 latency' : 'Daily trends'}</h2>
+          <p>{dayLabel(filters.from)} – {dayLabel(filters.to)} · {filters.service || 'All services'}</p>
+        </div>
         <div className="chart-tabs" role="group" aria-label="Chart metric">
           {(Object.keys(metrics) as Metric[]).map(key => <button key={key} type="button" data-metric={key}
             aria-pressed={key === metric} onClick={() => setMetric(key)}>{metrics[key].label}</button>)}
@@ -159,14 +163,15 @@ export default function Trend({ daily, filters }: { daily: Daily; filters: Filte
         {!daily.some(row => row[metric] !== null) && <p className="chart-empty">No values in this range.</p>}
       </div>
       <details className="chart-data">
-        <summary>View daily totals</summary>
+        <summary>View daily values</summary>
         <div className="table-scroll"><table>
-          <thead><tr><th scope="col">Date</th><th scope="col">Requests</th><th scope="col">Error rate</th><th scope="col">Recorded spend</th></tr></thead>
+          <thead><tr><th scope="col">Date</th><th scope="col">Requests</th><th scope="col">Error rate</th><th scope="col">Avg p95</th><th scope="col">Recorded spend</th></tr></thead>
           <tbody id="daily-rows">
             {daily.map(row => <tr key={row.date}>
-              <td>{dayLabel(row.date)}</td><td>{number.format(row.requests)}</td><td>{rate(row.errorRate)}</td><td>{spend(row.cost)}</td>
+              <td>{dayLabel(row.date)}</td><td>{number.format(row.requests)}</td><td>{rate(row.errorRate)}</td>
+              <td>{latency(row.avgP95Ms)}</td><td>{spend(row.cost)}</td>
             </tr>)}
-            {!daily.length && <tr><td className="empty-row" colSpan={4}>No data in this date range.</td></tr>}
+            {!daily.length && <tr><td className="empty-row" colSpan={5}>No data in this date range.</td></tr>}
           </tbody>
         </table></div>
       </details>

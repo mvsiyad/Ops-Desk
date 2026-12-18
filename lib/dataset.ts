@@ -1,4 +1,4 @@
-import source from '../service-usage.json';
+import source from '../data/service-usage.json';
 import { cleanUsage } from './clean';
 import { buildDashboard, type Filters } from './usage';
 
