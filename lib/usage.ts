@@ -1,14 +1,27 @@
 const DAY = 86_400_000;
 
-function isDate(value) {
+export type UsageRow = {
+  date: string;
+  service: string;
+  region: string;
+  requests: number;
+  errors: number;
+  p95_ms: number | null;
+  cost_usd: number | null;
+};
+
+export type Filters = { service: string; from: string; to: string };
+type Alert = { service: string; previousRate: number; latestRate: number; change: number };
+
+export function isDate(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value);
   return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
 }
 
-function cleanUsage(input) {
-  const rows = [];
-  const seen = new Set();
+export function cleanUsage(input: UsageRow[]) {
+  const rows: UsageRow[] = [];
+  const seen = new Set<string>();
   const quality = { duplicates: 0, normalizedServices: 0, missingLatency: 0, excludedCosts: 0, invalidRows: 0 };
 
   for (const row of input) {
@@ -28,8 +41,8 @@ function cleanUsage(input) {
     }
     seen.add(signature);
 
-    const latency = Number.isFinite(p95_ms) && p95_ms >= 0 ? p95_ms : null;
-    const cost = Number.isFinite(cost_usd) && cost_usd >= 0 ? cost_usd : null;
+    const latency = p95_ms !== null && Number.isFinite(p95_ms) && p95_ms >= 0 ? p95_ms : null;
+    const cost = cost_usd !== null && Number.isFinite(cost_usd) && cost_usd >= 0 ? cost_usd : null;
     if (service !== row.service) quality.normalizedServices++;
     if (latency === null) quality.missingLatency++;
     if (cost === null) quality.excludedCosts++;
@@ -39,7 +52,7 @@ function cleanUsage(input) {
   return { rows, quality };
 }
 
-function summarize(rows) {
+function summarize(rows: UsageRow[]) {
   let requests = 0;
   let errors = 0;
   let cents = 0;
@@ -58,23 +71,24 @@ function summarize(rows) {
   };
 }
 
-function groupBy(rows, key) {
-  const groups = new Map();
+function groupBy(rows: UsageRow[], key: 'date' | 'service') {
+  const groups = new Map<string, UsageRow[]>();
   for (const row of rows) {
     const value = row[key];
-    if (!groups.has(value)) groups.set(value, []);
-    groups.get(value).push(row);
+    const group = groups.get(value);
+    if (group) group.push(row);
+    else groups.set(value, [row]);
   }
   return groups;
 }
 
-function findRisingErrors(groups, from, to) {
+function findRisingErrors(groups: Map<string, UsageRow[]>, from: string, to: string) {
   const end = Date.parse(to);
   const start = end - 13 * DAY;
   if (start < Date.parse(from)) return { comparable: 0, alerts: [] };
   const boundary = end - 6 * DAY;
   let comparable = 0;
-  const alerts = [];
+  const alerts: Alert[] = [];
   for (const [service, rows] of groups) {
     const previous = rows.filter(row => Date.parse(row.date) >= start && Date.parse(row.date) < boundary);
     const latest = rows.filter(row => Date.parse(row.date) >= boundary && Date.parse(row.date) <= end);
@@ -89,7 +103,7 @@ function findRisingErrors(groups, from, to) {
   return { comparable, alerts: alerts.sort((a, b) => b.change - a.change) };
 }
 
-function buildDashboard(rows, { service, from, to }) {
+export function buildDashboard(rows: UsageRow[], { service, from, to }: Filters) {
   const selected = rows.filter(row => row.date >= from && row.date <= to && (!service || row.service === service));
   const groups = groupBy(selected, 'service');
   const services = [...groups].map(([name, entries]) => ({
@@ -106,5 +120,3 @@ function buildDashboard(rows, { service, from, to }) {
     rows: selected
   };
 }
-
-module.exports = { cleanUsage, buildDashboard, isDate };

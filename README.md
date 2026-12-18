@@ -4,13 +4,14 @@ Ops Desk is a morning review dashboard for 30 days of usage across eight service
 
 ## Run locally
 
-With Node.js 20 or later, run one command from the repository root. No package install is required.
+Use Node.js 20.9 or later and run these commands from the repository root.
 
 ```sh
-npm start
+npm i
+npm run dev
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). To run the data-handling tests, use `npm test`.
+Open [http://localhost:3000](http://localhost:3000). Run `npm test` for the data-handling tests or `npm run build` to verify a production build.
 
 ## What the dashboard shows
 
@@ -40,4 +41,4 @@ The source contains 241 rows and the cleaned dataset contains 240. Dates are tre
 /api/usage?service=search&from=2026-10-17&to=2026-10-30
 ```
 
-The app uses the Node.js standard library and serves the UI and JSON API from one process.
+The app uses Next.js App Router, TypeScript, and Tailwind CSS. Its same-origin route handler reads the bundled JSON. There are no external APIs, API keys, or database setup.
